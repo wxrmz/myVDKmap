@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useFontScale } from "@/components/cabinet/shared";
+import { MapView } from "@/components/map/MapView";
+import { PanelSheet } from "@/components/panel/PanelSheet";
+import { useSession } from "@/lib/session";
+import { useMap } from "./MapContext";
+import { NAV_VT, pageArrived } from "./navMotion";
+import { isMapPath, Rail, TabBar } from "./Rail";
+
+const PHONE = "(max-width: 767.98px)";
+const subscribePhone = (cb: () => void) => {
+  const mq = matchMedia(PHONE);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+
+const FLOW_WIDTH = 680;
+
+export function MapShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const mobile = useSyncExternalStore(subscribePhone, () => matchMedia(PHONE).matches, () => false);
+  useFontScale();
+  useSession();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const shown = useRef(pathname);
+  useLayoutEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    if (pageArrived(pageRef.current)) return;
+    if (document.documentElement.hasAttribute(NAV_VT) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    pageRef.current?.animate({ opacity: [0, 1] }, { duration: 200, easing: "ease-out" });
+  }, [pathname]);
+  const page = <div ref={pageRef} data-page>{children}</div>;
+  return (
+    <>
+      <Rail />
+      <MapView className="bottom-12 md:bottom-0 md:left-[88px]" />
+      {isMapPath(pathname) ? (
+        <PanelSheet mobile={mobile}>{page}</PanelSheet>
+      ) : (
+        <FlowOverlay mobile={mobile}>{page}</FlowOverlay>
+      )}
+      <TabBar />
+    </>
+  );
+}
+
+function FlowOverlay({ mobile, children }: { mobile: boolean; children: React.ReactNode }) {
+  const { setInsets } = useMap();
+  useEffect(() => {
+    if (!mobile) setInsets({ top: 0, right: 0, bottom: 40, left: Math.min(FLOW_WIDTH, innerWidth - 120) + 32 });
+  }, [mobile, setInsets]);
+
+  if (mobile)
+    return (
+      <section
+        aria-label="Раздел"
+        className="fixed inset-x-0 top-0 bottom-12 z-20 overflow-y-auto overscroll-contain bg-background animate-in slide-in-from-bottom duration-300 ease-out [[data-map-pick]_&]:invisible"
+      >
+        {children}
+      </section>
+    );
+  return (
+    <div className="pointer-events-none fixed inset-y-0 left-[88px] z-20 flex p-4">
+      <section
+        aria-label="Раздел"
+        style={{ width: `min(${FLOW_WIDTH}px, calc(100vw - 120px))` }}
+        className="pointer-events-auto min-h-0 overflow-y-auto overscroll-contain rounded-2xl bg-background shadow-lg ring-1 ring-border animate-in fade-in slide-in-from-left-2 duration-200"
+      >
+        {children}
+      </section>
+    </div>
+  );
+}

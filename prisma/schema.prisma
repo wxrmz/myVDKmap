@@ -1,0 +1,341 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model District {
+  id             String          @id
+  name           String
+  population     Int
+  populationYear Int
+  color          String
+  microdistricts Microdistrict[]
+}
+
+model Microdistrict {
+  id         String     @id
+  name       String
+  districtId String
+  lat        Float
+  lng        Float
+  district   District   @relation(fields: [districtId], references: [id])
+  complexes  Complex[]
+  buildings  Building[]
+
+  @@index([districtId])
+}
+
+model Complex {
+  id              String        @id
+  name            String
+  developer       String?
+  street          String?
+  status          String
+  floors          String?
+  note            String?
+  microdistrictId String
+  lat             Float
+  lng             Float
+  microdistrict   Microdistrict @relation(fields: [microdistrictId], references: [id])
+  buildings       Building[]
+
+  @@index([microdistrictId])
+}
+
+model ManagementCompany {
+  id              String       @id
+  name            String
+  ogrn            String?
+  isDemo          Boolean      @default(false)
+  buildings       Building[]
+  users           User[]
+  replies         IssueReply[]
+}
+
+model Building {
+  id                  String                 @id
+  address             String
+  lat                 Float
+  lng                 Float
+  floors              Int?
+  yearBuilt           Int?
+  wallMaterial        String?
+  apartments          Int?
+  complexId           String?
+  microdistrictId     String
+  managementCompanyId String?
+  lastCapRepairYear   Int?
+  nextCapRepair       Int?
+  condition           String?
+  areaM2              Int?
+  complex             Complex?               @relation(fields: [complexId], references: [id])
+  microdistrict       Microdistrict          @relation(fields: [microdistrictId], references: [id])
+  managementCompany   ManagementCompany?     @relation(fields: [managementCompanyId], references: [id])
+  issues              Issue[]
+  bills               Bill[]
+  workImpacts         CityWorkImpact[]
+  telegramSubs        TelegramSubscription[]
+  posts               HousePost[]
+  polls               HousePoll[]
+  contacts            HouseContact[]
+  sharedBills         SharedBill[]
+
+  @@index([microdistrictId])
+  @@index([complexId])
+  @@index([managementCompanyId])
+}
+
+model Issue {
+  id                String       @id @default(cuid())
+  buildingId        String?
+  lat               Float
+  lng               Float
+  kind              String       @default("appeal")
+  category          String
+  title             String
+  description       String
+  photoUrl          String?
+  authorityId       String
+  appealText        String
+  status            String       @default("new")
+  severity          Int          @default(2)
+  supports          Int          @default(0)
+  statusBeforeVotes String?
+  authorId          String?
+  createdAt         DateTime     @default(now())
+  duplicateOfId     String?
+  afterPhotoUrl     String?
+  dueAt             DateTime?
+  isExample         Boolean      @default(false)
+  building          Building?    @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  authority         Authority    @relation(fields: [authorityId], references: [id])
+  author            User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  duplicateOf       Issue?       @relation("IssueDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates        Issue[]      @relation("IssueDuplicates")
+  votes             IssueVote[]
+  replies           IssueReply[]
+
+  @@index([buildingId])
+  @@index([createdAt])
+  @@index([duplicateOfId])
+}
+
+model IssueReply {
+  id                  String             @id @default(cuid())
+  issueId             String
+  userId              String?
+  managementCompanyId String?
+  text                String
+  status              String?
+  createdAt           DateTime           @default(now())
+  issue               Issue              @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user                User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  managementCompany   ManagementCompany? @relation(fields: [managementCompanyId], references: [id], onDelete: SetNull)
+
+  @@index([issueId])
+  @@index([managementCompanyId])
+}
+
+model Authority {
+  id      String  @id
+  name    String
+  handles String
+  contact String?
+  issues  Issue[]
+}
+
+model Bill {
+  id         String   @id
+  buildingId String
+  period     String
+  items      String
+  total      Float
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+
+  @@index([buildingId])
+}
+
+model CityWork {
+  id           String           @id
+  title        String
+  sourceText   String
+  plainSummary String
+  kind         String
+  startDate    DateTime
+  endDate      DateTime?
+  lat          Float?
+  lng          Float?
+  sourceUrl    String?
+  impacts      CityWorkImpact[]
+}
+
+model CityWorkImpact {
+  workId     String
+  buildingId String
+  work       CityWork @relation(fields: [workId], references: [id], onDelete: Cascade)
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+
+  @@id([workId, buildingId])
+  @@index([buildingId])
+}
+
+model User {
+  id                  String                @id @default(cuid())
+  email               String?               @unique
+  passwordHash        String?
+  name                String
+  phone               String?
+  esiaId              String?               @unique
+  verified            Boolean               @default(false)
+  createdAt           DateTime              @default(now())
+  role                String                @default("resident")
+  managementCompanyId String?
+  telegramLinkCode    String?               @unique
+  telegramLinkExpires DateTime?
+  managementCompany   ManagementCompany?    @relation(fields: [managementCompanyId], references: [id], onDelete: SetNull)
+  sessions            Session[]
+  cabinet             CabinetData?
+  issues              Issue[]
+  issueVotes          IssueVote[]
+  issueReplies        IssueReply[]
+  telegramChat        TelegramChat?
+  housePosts          HousePost[]
+  housePolls          HousePoll[]
+  pollVotes           HousePollVote[]
+  houseContacts       HouseContact[]
+  contactConfirms     HouseContactConfirm[]
+  sharedBills         SharedBill[]
+}
+
+model IssueVote {
+  issueId   String
+  userId    String
+  gone      Boolean
+  createdAt DateTime @default(now())
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([issueId, userId])
+  @@index([userId])
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model CabinetData {
+  userId    String   @id
+  json      String
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TelegramChat {
+  chatId        String                 @id
+  userId        String?                @unique
+  createdAt     DateTime               @default(now())
+  user          User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  subscriptions TelegramSubscription[]
+}
+
+model TelegramSubscription {
+  chatId     String
+  buildingId String
+  createdAt  DateTime     @default(now())
+  chat       TelegramChat @relation(fields: [chatId], references: [chatId], onDelete: Cascade)
+  building   Building     @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+
+  @@id([chatId, buildingId])
+  @@index([buildingId])
+}
+
+model NotificationLog {
+  key    String   @id
+  sentAt DateTime @default(now())
+}
+
+model SharedBill {
+  userId     String
+  buildingId String
+  kind       String
+  period     String
+  total      Float
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, buildingId, kind, period])
+  @@index([buildingId, kind, period])
+}
+
+model HousePost {
+  id         String   @id @default(cuid())
+  buildingId String
+  userId     String
+  text       String
+  createdAt  DateTime @default(now())
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([buildingId, createdAt])
+}
+
+model HousePoll {
+  id         String          @id @default(cuid())
+  buildingId String
+  userId     String
+  question   String
+  options    String
+  createdAt  DateTime        @default(now())
+  closesAt   DateTime?
+  building   Building        @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes      HousePollVote[]
+
+  @@index([buildingId])
+}
+
+model HousePollVote {
+  pollId    String
+  userId    String
+  option    Int
+  createdAt DateTime  @default(now())
+  poll      HousePoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, userId])
+}
+
+model HouseContact {
+  id         String                @id @default(cuid())
+  buildingId String
+  userId     String
+  label      String
+  value      String
+  createdAt  DateTime              @default(now())
+  building   Building              @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  confirms   HouseContactConfirm[]
+
+  @@index([buildingId])
+}
+
+model HouseContactConfirm {
+  contactId String
+  userId    String
+  createdAt DateTime     @default(now())
+  contact   HouseContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, userId])
+}
